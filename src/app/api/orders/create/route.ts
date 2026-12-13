@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/firebase";
-import { collection, addDoc, serverTimestamp } from "firebase/firestore";
+import { collection, addDoc, serverTimestamp, doc, getDoc } from "firebase/firestore";
 
 export async function POST(request: NextRequest) {
   try {
@@ -31,6 +31,18 @@ export async function POST(request: NextRequest) {
         { error: "Cart is empty" },
         { status: 400 }
       );
+    }
+
+    // Ελάχιστη παραγγελία από το Ordio (website_settings/main.deliverySettings.minimumOrder) — 13/12/2026
+    try {
+      const ws = await getDoc(doc(db, "website_settings", "main"));
+      const min = Number(ws.data()?.deliverySettings?.minimumOrder) || 0;
+      const itemsTotal = cartItems.reduce((s: number, i: any) => s + (Number(i?.totalPrice) || 0), 0);
+      if (min > 0 && itemsTotal + 0.001 < min) {
+        return NextResponse.json({ error: `Ελάχιστη παραγγελία €${min.toFixed(2)}` }, { status: 400 });
+      }
+    } catch (e) {
+      console.error("[Order Create] minimum order check:", (e as Error)?.message);
     }
 
     // Create order object - Remove undefined values for Firestore

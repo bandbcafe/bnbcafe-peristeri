@@ -41,6 +41,7 @@ import {
 } from "react-icons/fa";
 import DeliveryMapChecker from "@/components/DeliveryMapChecker";
 import { useWebsiteSettings } from "@/contexts/WebsiteSettingsContext";
+import { isOpenNowWithSpecial, todayWithSpecial } from "@/lib/storeHours";
 
 // Simple toast system (no alerts)
 const toast = {
@@ -94,17 +95,9 @@ interface PaymentSettings {
 }
 
 // Check if store is currently open based on weekly hours
-function isStoreCurrentlyOpen(weeklyHours: any): boolean {
-  if (!weeklyHours) return true;
-  const dayKeys = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
-  const now = new Date();
-  const dayKey = dayKeys[now.getDay()];
-  const hours = weeklyHours[dayKey];
-  if (!hours || !hours.isOpen) return false;
-  const [startH, startM] = (hours.start || "00:00").split(":").map(Number);
-  const [endH, endM] = (hours.end || "23:59").split(":").map(Number);
-  const currentMinutes = now.getHours() * 60 + now.getMinutes();
-  return currentMinutes >= startH * 60 + startM && currentMinutes < endH * 60 + endM;
+// Ώρα Ελλάδας + μετά τα μεσάνυχτα + αργίες/ειδικές ημέρες (lib/storeHours)
+function isStoreCurrentlyOpen(weeklyHours: any, specialDays?: unknown): boolean {
+  return isOpenNowWithSpecial(weeklyHours, specialDays);
 }
 
 function CheckoutPageContent() {
@@ -138,6 +131,8 @@ function CheckoutPageContent() {
     radius: number;
     fee: number;
     enableDistanceValidation?: boolean;
+    /** Ελάχιστη παραγγελία (€, με ΦΠΑ, χωρίς μεταφορικά) — από το Ordio· 0/κενό = καμία */
+    minimumOrder?: number;
   } | null>(null);
   const [storeAddress, setStoreAddress] = useState<string>("");
   const [deliveryAvailable, setDeliveryAvailable] = useState<boolean | null>(
@@ -224,14 +219,17 @@ function CheckoutPageContent() {
       setPaymentSettings(websiteSettings.paymentSettings || null);
       if (websiteSettings.paymentSettings?.enabledMethods?.cashOnDelivery) {
         setSelectedPaymentMethod("cashOnDelivery");
-      } else if (websiteSettings.paymentSettings?.enabledMethods?.creditCard) {
+      } else if (websiteSettings.paymentSettings?.enabledMethods?.creditCard && websiteSettings.paymentSettings?.vivaWallet?.enabled) {
+        // «Κάρτα» προεπιλέγεται ΜΟΝΟ αν η Viva είναι ενεργή (αλλιώς η επιλογή δεν θα εμφανιζόταν καν)
         setSelectedPaymentMethod("creditCard");
       }
     }
   }, [settingsLoaded, websiteSettings]);
 
   // Store hours check
-  const storeOpen = isStoreCurrentlyOpen(websiteSettings?.deliverySettings?.weeklyHours);
+  const storeOpen = isStoreCurrentlyOpen(websiteSettings?.deliverySettings?.weeklyHours, (websiteSettings?.deliverySettings as any)?.specialDays);
+  // Σημερινή αργία/ειδική ημέρα (για το μήνυμα «κλειστά»)
+  const todaySpecial = todayWithSpecial(websiteSettings?.deliverySettings?.weeklyHours, (websiteSettings?.deliverySettings as any)?.specialDays).special;
 
   // Φόρτωση δεδομένων
   useEffect(() => {
@@ -361,6 +359,8 @@ function CheckoutPageContent() {
 
   const deliveryFee = deliverySettings?.fee ?? 0;
   const finalTotal = getCartSubtotal() + getCartVAT() + deliveryFee;
+  const minimumOrder = Number(deliverySettings?.minimumOrder) > 0 ? Number(deliverySettings?.minimumOrder) : 0;
+  const belowMinimum = minimumOrder > 0 && getCartTotal() + 0.001 < minimumOrder;
 
   // Συνάρτηση για να βρίσκει τα μοναδικά ποσοστά ΦΠΑ στο καλάθι
   const getVATRatesUsed = () => {
@@ -812,7 +812,8 @@ function CheckoutPageContent() {
 
     const methods = [];
 
-    if (paymentSettings.enabledMethods.cashOnDelivery) {
+    // Ανθεκτικό σε μερικές ρυθμίσεις (λείπει enabledMethods/vivaWallet → όχι σφάλμα)
+    if (paymentSettings.enabledMethods?.cashOnDelivery) {
       methods.push({
         id: "cashOnDelivery",
         name: "Πληρωμή στον Διανομέα",
@@ -822,8 +823,8 @@ function CheckoutPageContent() {
     }
 
     if (
-      paymentSettings.enabledMethods.creditCard &&
-      paymentSettings.vivaWallet.enabled
+      paymentSettings.enabledMethods?.creditCard &&
+      paymentSettings.vivaWallet?.enabled
     ) {
       methods.push({
         id: "creditCard",
@@ -1514,7 +1515,7 @@ function CheckoutPageContent() {
                       <p className="text-green-700 text-xs sm:text-sm mt-1">
                         Η διεύθυνσή σας βρίσκεται εντός της ζώνης παράδοσης
                         (απόσταση: {deliveryDistance}km). Κόστος παράδοσης: €
-                        {deliverySettings.fee.toFixed(2)}
+                        {Number(deliverySettings.fee || 0).toFixed(2)}
                       </p>
                     </div>
                   )}
@@ -1622,14 +1623,21 @@ function CheckoutPageContent() {
               {!storeOpen && (
                 <div className="mt-4 bg-red-50 border border-red-200 rounded-lg p-4 text-center">
                   <FaExclamationTriangle className="text-red-500 text-xl mx-auto mb-2" />
-                  <p className="text-red-700 font-semibold">Το κατάστημα είναι κλειστό</p>
+                  <p className="text-red-700 font-semibold">Το κατάστημα είναι κλειστό{todaySpecial?.closed && todaySpecial.label ? ` — ${todaySpecial.label}` : ""}</p>
                   <p className="text-red-600 text-sm mt-1">Δεν μπορείτε να ολοκληρώσετε παραγγελία εκτός ωραρίου λειτουργίας.</p>
+                </div>
+              )}
+
+              {belowMinimum && (
+                <div className="mt-4 bg-amber-50 border border-amber-200 rounded-lg p-4 text-center">
+                  <p className="text-amber-800 font-semibold">Ελάχιστη παραγγελία €{minimumOrder.toFixed(2)}</p>
+                  <p className="text-amber-700 text-sm mt-1">Προσθέστε ακόμη €{(minimumOrder - getCartTotal()).toFixed(2)} για να ολοκληρώσετε.</p>
                 </div>
               )}
 
               <button
                 onClick={handlePayment}
-                disabled={processing || deliveryAvailable === false || !storeOpen}
+                disabled={processing || deliveryAvailable === false || !storeOpen || belowMinimum}
                 className="w-full mt-4 sm:mt-6 bg-[#8B7355] hover:bg-[#A0826D] disabled:bg-gray-400 text-white py-3 sm:py-4 px-4 rounded-lg text-sm sm:text-base font-semibold flex items-center justify-center gap-2 transition-colors"
               >
                 {processing ? (

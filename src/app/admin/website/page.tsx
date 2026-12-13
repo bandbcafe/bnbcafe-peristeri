@@ -205,8 +205,16 @@ interface ContactMessage {
   userAgent?: string;
 }
 
+/** Οι ρυθμίσεις website (και τα popups) αλλάζουν ΜΟΝΟ από το Ordio — εδώ μόνο προβολή (13/12/2026) */
+const READ_ONLY_FROM_ORDIO = true;
+
 export default function WebsitePage() {
-  const { user, loading: authLoading } = useAuth();
+  const { user, firebaseUser, loading: authLoading } = useAuth();
+  /** Τα μηνύματα πελατών θέλουν token λογαριασμού (όχι σύνδεση μόνο με PIN) — βλ. lib/requireSiteStaff */
+  const msgHeaders = async (): Promise<Record<string, string>> => {
+    const t = firebaseUser ? await firebaseUser.getIdToken().catch(() => "") : "";
+    return { "Content-Type": "application/json", ...(t ? { Authorization: `Bearer ${t}` } : {}) };
+  };
   const [settings, setSettings] = useState<WebsiteSettings>({
     heroSection: {
       backgroundImages: [], // Initialize as empty array
@@ -476,6 +484,10 @@ export default function WebsitePage() {
   };
 
   const saveSettings = async () => {
+    if (READ_ONLY_FROM_ORDIO) {
+      error("Οι ρυθμίσεις του website αλλάζουν μόνο από το Ordio");
+      return;
+    }
     setSaving(true);
     try {
       const docRef = doc(db, "website_settings", "main");
@@ -626,6 +638,10 @@ export default function WebsitePage() {
   };
 
   const savePopup = async () => {
+    if (READ_ONLY_FROM_ORDIO) {
+      error("Οι ρυθμίσεις του website αλλάζουν μόνο από το Ordio");
+      return;
+    }
     try {
       if (editingPopup?.id) {
         // Update existing popup
@@ -664,6 +680,10 @@ export default function WebsitePage() {
   };
 
   const deletePopup = async (popupId: string) => {
+    if (READ_ONLY_FROM_ORDIO) {
+      error("Οι ρυθμίσεις του website αλλάζουν μόνο από το Ordio");
+      return;
+    }
     if (confirm("Είστε σίγουροι ότι θέλετε να διαγράψετε αυτό το popup;")) {
       try {
         await deleteDoc(doc(db, "website_popups", popupId));
@@ -689,7 +709,13 @@ export default function WebsitePage() {
       console.log("Loading messages with filter:", messageFilter);
       const response = await fetch(
         `/api/contact/messages?status=${messageFilter}&limit=100`,
+        { headers: await msgHeaders() },
       );
+      if (response.status === 401) {
+        setMessages([]);
+        error("Τα μηνύματα εμφανίζονται μόνο με σύνδεση λογαριασμού (όχι PIN) — υπάρχουν επίσης στο Ordio");
+        return;
+      }
       console.log("Response status:", response.status);
 
       if (response.ok) {
@@ -716,9 +742,7 @@ export default function WebsitePage() {
     try {
       const response = await fetch("/api/contact/messages", {
         method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: await msgHeaders(),
         body: JSON.stringify({ messageId, status }),
       });
 
@@ -792,9 +816,7 @@ export default function WebsitePage() {
     try {
       const response = await fetch("/api/contact/messages", {
         method: "DELETE",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: await msgHeaders(),
         body: JSON.stringify({ messageId }),
       });
 
@@ -4061,8 +4083,20 @@ export default function WebsitePage() {
           ))}
         </div>
 
-        {/* Tab Content */}
-        {renderTabContent()}
+        {/* Tab Content — οι ρυθμίσεις website αλλάζουν ΜΟΝΟ από το Ordio (13/12/2026): ό,τι αλλάζει εδώ
+            το ξαναγράφει ο συγχρονισμός του Ordio. Εδώ μόνο προβολή· τα Μηνύματα μένουν λειτουργικά. */}
+        {activeTab === "messages" ? (
+          renderTabContent()
+        ) : (
+          <>
+            <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              Οι ρυθμίσεις του website διαχειρίζονται από το <strong>Ordio</strong> (σελίδα Website). Εδώ εμφανίζονται μόνο για ανάγνωση.
+            </div>
+            <fieldset disabled className="m-0 min-w-0 border-0 p-0">
+              {renderTabContent()}
+            </fieldset>
+          </>
+        )}
       </div>
 
       {/* Message Detail Modal - Outside main container */}

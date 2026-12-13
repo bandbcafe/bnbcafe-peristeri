@@ -19,6 +19,8 @@ import {
   FaExclamationTriangle,
   FaSpinner,
 } from "react-icons/fa";
+import { orderedHours } from "@/lib/storeHours";
+import SpecialDaysNotice from "@/components/SpecialDaysNotice";
 
 interface WebsiteSettings {
   heroSection?: {
@@ -132,6 +134,19 @@ export default function ContactPage() {
     }
   };
 
+  // Social: socialMedia (Ordio) με fallback στο παλιό businessInfo.socialMedia
+  const social = { ...(websiteSettings?.businessInfo?.socialMedia || {}), ...(websiteSettings?.socialMedia || {}) } as Record<string, string | undefined>;
+  const waDigits = String(social.whatsapp || "").replace(/[^\d]/g, "");
+  const socialLinks = [
+    { key: "Facebook", href: social.facebook, icon: <FaFacebook /> },
+    { key: "Instagram", href: social.instagram, icon: <FaInstagram /> },
+    {
+      key: "WhatsApp",
+      href: /^https?:\/\//.test(String(social.whatsapp || "")) ? social.whatsapp : waDigits ? `https://wa.me/${waDigits}` : "",
+      icon: <FaWhatsapp />,
+    },
+  ].filter((l) => !!l.href && /^https?:\/\//.test(String(l.href))) as { key: string; href: string; icon: React.ReactNode }[];
+
   // Helper function to format delivery hours
   const formatDeliveryHours = () => {
     if (!websiteSettings?.deliverySettings?.weeklyHours) {
@@ -151,7 +166,8 @@ export default function ContactPage() {
     const weeklyHours = websiteSettings.deliverySettings.weeklyHours;
     const openDays: string[] = [];
 
-    Object.entries(weeklyHours).forEach(([day, hours]: [string, any]) => {
+    // Σειρά Δευ→Κυρ (lib/storeHours), όχι η τυχαία σειρά του εγγράφου
+    orderedHours(weeklyHours).forEach(([day, hours]: [string, any]) => {
       const dayName = dayNames[day as keyof typeof dayNames];
       if (hours.isOpen) {
         openDays.push(`${dayName}: ${hours.start}-${hours.end}`);
@@ -294,52 +310,36 @@ export default function ContactPage() {
                       <p className="text-gray-600 text-sm">
                         {formatDeliveryHours()}
                       </p>
+                      {/* Αργίες / ειδικό ωράριο των επόμενων ημερών */}
+                      <SpecialDaysNotice className="mt-2" />
                     </div>
                   </div>
                 </div>
               </div>
 
-              {/* Social Media */}
+              {/* Social Media — από το socialMedia που γράφει το Ordio (πριν: λάθος σημείο → πάντα «#»).
+                  Εμφανίζονται ΜΟΝΟ όσα έχουν διεύθυνση· χωρίς κανένα, η κάρτα δεν εμφανίζεται. */}
+              {socialLinks.length > 0 && (
               <div className="bg-white rounded-lg p-4 sm:p-6 shadow-md hover:shadow-lg transition-all duration-300 border border-gray-200">
                 <h3 className="font-semibold text-gray-800 mb-4">
                   Ακολουθήστε μας
                 </h3>
                 <div className="flex gap-4">
-                  <a
-                    href={
-                      websiteSettings?.businessInfo?.socialMedia?.facebook ||
-                      "#"
-                    }
-                    className="w-10 h-10 bg-[#8B7355] rounded-lg flex items-center justify-center text-white hover:bg-[#A0826D] transition-colors"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <FaFacebook />
-                  </a>
-                  <a
-                    href={
-                      websiteSettings?.businessInfo?.socialMedia?.instagram ||
-                      "#"
-                    }
-                    className="w-10 h-10 bg-[#8B7355] rounded-lg flex items-center justify-center text-white hover:bg-[#A0826D] transition-colors"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <FaInstagram />
-                  </a>
-                  <a
-                    href={
-                      websiteSettings?.businessInfo?.socialMedia?.whatsapp ||
-                      "#"
-                    }
-                    className="w-10 h-10 bg-[#8B7355] rounded-lg flex items-center justify-center text-white hover:bg-[#A0826D] transition-colors"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <FaWhatsapp />
-                  </a>
+                  {socialLinks.map(({ key, href, icon }) => (
+                    <a
+                      key={key}
+                      href={href}
+                      className="w-10 h-10 bg-[#8B7355] rounded-lg flex items-center justify-center text-white hover:bg-[#A0826D] transition-colors"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={key}
+                    >
+                      {icon}
+                    </a>
+                  ))}
                 </div>
               </div>
+              )}
             </div>
 
             {/* Contact Form */}

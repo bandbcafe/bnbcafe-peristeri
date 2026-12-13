@@ -65,31 +65,49 @@ const ProductsPage: React.FC = () => {
   const {
     products,
     loading: productsLoading,
-    addProduct,
-    updateProduct,
-    deleteProduct,
+    addProduct: _addProduct,
+    updateProduct: _updateProduct,
+    deleteProduct: _deleteProduct,
   } = useProducts();
   const {
     categories,
     loading: categoriesLoading,
-    addCategory,
-    updateCategory,
-    deleteCategory,
+    addCategory: _addCategory,
+    updateCategory: _updateCategory,
+    deleteCategory: _deleteCategory,
   } = useCategories();
   const {
     recipes,
     loading: recipesLoading,
-    addRecipe,
-    updateRecipe,
-    deleteRecipe,
+    addRecipe: _addRecipe,
+    updateRecipe: _updateRecipe,
+    deleteRecipe: _deleteRecipe,
   } = useRecipes();
   const {
     priceLists,
     loading: priceListsLoading,
-    addPriceList,
-    updatePriceList,
-    deletePriceList,
+    addPriceList: _addPriceList,
+    updatePriceList: _updatePriceList,
+    deletePriceList: _deletePriceList,
   } = usePriceLists();
+
+  /* Προϊόντα, κατηγορίες, συνταγές και τιμοκατάλογοι έρχονται από το Ordio (συγχρονισμός): ό,τι αλλάζει
+     εδώ σβήνεται/ξαναγράφεται στον επόμενο συγχρονισμό. Εδώ μόνο προβολή (13/12/2026). */
+  const managedByOrdio = async (..._args: any[]): Promise<any> => {
+    throw new Error("Τα προϊόντα διαχειρίζονται από το Ordio");
+  };
+  const addProduct = managedByOrdio;
+  const updateProduct = managedByOrdio;
+  const deleteProduct = managedByOrdio;
+  const addCategory = managedByOrdio;
+  const updateCategory = managedByOrdio;
+  const deleteCategory = managedByOrdio;
+  const addRecipe = managedByOrdio;
+  const updateRecipe = managedByOrdio;
+  const deleteRecipe = managedByOrdio;
+  const addPriceList = managedByOrdio;
+  const updatePriceList = managedByOrdio;
+  const deletePriceList = managedByOrdio;
 
   // Local state
   const [searchQuery, setSearchQuery] = useState("");
@@ -351,6 +369,9 @@ const ProductsPage: React.FC = () => {
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50">
       <div className="w-full mx-auto p-4 md:p-6 space-y-6">
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          Τα προϊόντα, οι κατηγορίες και οι τιμές διαχειρίζονται από το <strong>Ordio</strong>. Εδώ εμφανίζονται μόνο για προβολή — οι αλλαγές γίνονται στο Ordio.
+        </div>
         {/* Header */}
         <div className="bg-white/90 backdrop-blur-sm rounded-2xl shadow-md p-6 border border-white/20">
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">

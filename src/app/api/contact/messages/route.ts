@@ -1,8 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { adminDb } from '@/lib/firebase-admin';
+import { requireSiteStaff } from '@/lib/requireSiteStaff';
+
+// Μηνύματα πελατών (προσωπικά δεδομένα): ΜΟΝΟ συνδεδεμένος διαχειριστής του site (13/12/2026)
+const unauthorized = () => NextResponse.json({ success: false, error: 'unauthorized' }, { status: 401 });
 
 // GET - Fetch contact messages for admin panel
 export async function GET(request: NextRequest) {
+  if (!(await requireSiteStaff(request))) return unauthorized();
   try {
     const { searchParams } = new URL(request.url);
     const status = searchParams.get('status');
@@ -24,7 +29,6 @@ export async function GET(request: NextRequest) {
     
     const messages = querySnapshot.docs.map((doc: any) => {
       const data = doc.data();
-      console.log('Document data:', { id: doc.id, ...data });
       
       return {
         id: doc.id,
@@ -52,6 +56,7 @@ export async function GET(request: NextRequest) {
 
 // PATCH - Update message status
 export async function PATCH(request: NextRequest) {
+  if (!(await requireSiteStaff(request))) return unauthorized();
   try {
     const { messageId, status } = await request.json();
 
@@ -93,6 +98,7 @@ export async function PATCH(request: NextRequest) {
 
 // DELETE - Delete message
 export async function DELETE(request: NextRequest) {
+  if (!(await requireSiteStaff(request))) return unauthorized();
   try {
     const { messageId } = await request.json();
 

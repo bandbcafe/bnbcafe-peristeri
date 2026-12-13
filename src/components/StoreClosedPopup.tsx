@@ -3,91 +3,13 @@
 import { useState, useEffect } from "react";
 import { FaClock, FaTimes } from "react-icons/fa";
 import { useWebsiteSettings } from "@/contexts/WebsiteSettingsContext";
+import { isOpenNowWithSpecial, nextOpenInfo, todayWithSpecial } from "@/lib/storeHours";
 
-const dayKeys = [
-  "sunday",
-  "monday",
-  "tuesday",
-  "wednesday",
-  "thursday",
-  "friday",
-  "saturday",
-];
 
-const dayNamesGreek: Record<string, string> = {
-  monday: "Δευτέρα",
-  tuesday: "Τρίτη",
-  wednesday: "Τετάρτη",
-  thursday: "Πέμπτη",
-  friday: "Παρασκευή",
-  saturday: "Σάββατο",
-  sunday: "Κυριακή",
-};
 
-function getNextOpenInfo(weeklyHours: any): string | null {
-  if (!weeklyHours) return null;
-
-  const now = new Date();
-  const currentDayIndex = now.getDay(); // 0=Sun
-
-  // Check today first (if we're before opening time), then next 7 days
-  for (let offset = 0; offset < 7; offset++) {
-    const checkDayIndex = (currentDayIndex + offset) % 7;
-    const dayKey = dayKeys[checkDayIndex];
-    const hours = weeklyHours[dayKey];
-
-    if (hours && hours.isOpen) {
-      if (offset === 0) {
-        // Today — check if store opens later today
-        const [startH, startM] = (hours.start || "12:00")
-          .split(":")
-          .map(Number);
-        const openTime = new Date(now);
-        openTime.setHours(startH, startM, 0, 0);
-
-        if (now < openTime) {
-          return `Σήμερα στις ${hours.start}`;
-        }
-
-        // Check if store is still open (we might be past closing time)
-        const [endH, endM] = (hours.end || "23:00").split(":").map(Number);
-        const closeTime = new Date(now);
-        closeTime.setHours(endH, endM, 0, 0);
-
-        if (now < closeTime) {
-          // Store is currently open — no popup needed
-          return null;
-        }
-
-        // Past closing, check next days
-        continue;
-      }
-
-      const dayName = dayNamesGreek[dayKey] || dayKey;
-      return `${dayName} στις ${hours.start}`;
-    }
-  }
-
-  return null;
-}
-
-function isStoreCurrentlyOpen(weeklyHours: any): boolean {
-  if (!weeklyHours) return true; // Default: open if no hours configured
-
-  const now = new Date();
-  const dayKey = dayKeys[now.getDay()];
-  const hours = weeklyHours[dayKey];
-
-  if (!hours || !hours.isOpen) return false;
-
-  const [startH, startM] = (hours.start || "00:00").split(":").map(Number);
-  const [endH, endM] = (hours.end || "23:59").split(":").map(Number);
-
-  const currentMinutes = now.getHours() * 60 + now.getMinutes();
-  const startMinutes = startH * 60 + startM;
-  const endMinutes = endH * 60 + endM;
-
-  return currentMinutes >= startMinutes && currentMinutes < endMinutes;
+// Ώρα Ελλάδας + μετά τα μεσάνυχτα + αργίες/ειδικές ημέρες (lib/storeHours)
+function isStoreCurrentlyOpen(weeklyHours: any, specialDays?: unknown): boolean {
+  return isOpenNowWithSpecial(weeklyHours, specialDays);
 }
 
 export default function StoreClosedPopup() {
@@ -96,22 +18,25 @@ export default function StoreClosedPopup() {
   const [isOpen, setIsOpen] = useState(true);
 
   const weeklyHours = websiteSettings?.deliverySettings?.weeklyHours;
+  const specialDays = (websiteSettings?.deliverySettings as any)?.specialDays;
 
   useEffect(() => {
-    if (!isLoaded || !weeklyHours) return;
-    setIsOpen(isStoreCurrentlyOpen(weeklyHours));
+    if (!isLoaded || (!weeklyHours && !specialDays)) return;
+    setIsOpen(isStoreCurrentlyOpen(weeklyHours, specialDays));
 
     // Re-check every minute
     const interval = setInterval(() => {
-      setIsOpen(isStoreCurrentlyOpen(weeklyHours));
+      setIsOpen(isStoreCurrentlyOpen(weeklyHours, specialDays));
     }, 60000);
 
     return () => clearInterval(interval);
-  }, [isLoaded, weeklyHours]);
+  }, [isLoaded, weeklyHours, specialDays]);
 
   if (!isLoaded || isOpen || dismissed) return null;
 
-  const nextOpen = getNextOpenInfo(weeklyHours);
+  // «Ανοίγουμε ξανά» με τις αργίες (ώρα Ελλάδας) + η σημερινή ειδική ημέρα
+  const nextOpen = nextOpenInfo(weeklyHours, specialDays);
+  const todaySpecial = todayWithSpecial(weeklyHours, specialDays).special;
 
   return (
     <div className="fixed inset-0 bg-black/50 z-[9999] flex items-center justify-center p-4">
@@ -126,6 +51,7 @@ export default function StoreClosedPopup() {
           </button>
           <FaClock className="text-5xl mx-auto mb-3 opacity-90" />
           <h2 className="text-2xl font-bold">Αυτή τη στιγμή είμαστε κλειστά</h2>
+          {todaySpecial?.label && <p className="mt-2 text-white/90">{todaySpecial.label}</p>}
         </div>
 
         {/* Body */}

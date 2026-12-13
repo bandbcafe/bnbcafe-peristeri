@@ -14,6 +14,8 @@ import {
   FaExclamationTriangle,
   FaCheckCircle,
 } from "react-icons/fa";
+import { orderedHours } from "@/lib/storeHours";
+import SpecialDaysNotice from "@/components/SpecialDaysNotice";
 
 interface WebsiteSettings {
   heroSection?: {
@@ -150,6 +152,17 @@ export default function CustomerReservationsPage() {
 
   // Get today's date for min date
   const today = new Date().toISOString().split("T")[0];
+  // Κανόνες κρατήσεων από το Ordio (ίδιοι με τον έλεγχο του server, api/reservations)
+  const resRules: any = websiteSettings?.reservationSettings || {};
+  const resEnabled = resRules.enabled !== false;
+  const requirePhone = resRules.requirePhone !== false;
+  const requireEmail = resRules.requireEmail === true;
+  const maxDate = (() => {
+    const days = Number(resRules.advanceBookingDays) > 0 ? Number(resRules.advanceBookingDays) : 365;
+    const d = new Date();
+    d.setDate(d.getDate() + days);
+    return d.toISOString().split("T")[0];
+  })();
 
   // Format business hours for display
   const formatBusinessHours = () => {
@@ -169,7 +182,8 @@ export default function CustomerReservationsPage() {
     };
 
     // Group consecutive days with same hours
-    const openDays = Object.entries(hours)
+    // Σειρά Δευ→Κυρ (lib/storeHours), όχι η τυχαία σειρά του εγγράφου
+    const openDays = orderedHours(hours)
       .filter(([_, dayInfo]) => (dayInfo as any).isOpen)
       .map(([day, dayInfo]) => ({
         day: daysInGreek[day as keyof typeof daysInGreek],
@@ -317,6 +331,7 @@ export default function CustomerReservationsPage() {
                       <p className="font-semibold text-slate-800 text-sm">
                         {formatBusinessHours()}
                       </p>
+                      <SpecialDaysNotice className="mt-2" />
                     </div>
                   </div>
                 </div>
@@ -375,6 +390,17 @@ export default function CustomerReservationsPage() {
                   </p>
                 </div>
 
+                {!resEnabled ? (
+                  <div className="text-center py-10">
+                    <p className="text-lg font-semibold text-slate-800">Οι online κρατήσεις δεν είναι διαθέσιμες αυτή τη στιγμή</p>
+                    {websiteSettings?.contactInfo?.phone && (
+                      <p className="mt-3 text-slate-600">
+                        Για κράτηση καλέστε μας στο{" "}
+                        <a href={`tel:${websiteSettings.contactInfo.phone}`} className="font-semibold text-[#8B7355]">{websiteSettings.contactInfo.phone}</a>
+                      </p>
+                    )}
+                  </div>
+                ) : (
                 <form onSubmit={handleSubmit} className="space-y-8">
                   {/* Personal Information Section */}
                   <div className="space-y-6">
@@ -403,7 +429,7 @@ export default function CustomerReservationsPage() {
 
                       <div>
                         <label className="block text-sm font-semibold text-slate-700 mb-3">
-                          Τηλέφωνο *
+                          Τηλέφωνο {requirePhone ? "*" : "(προαιρετικό)"}
                         </label>
                         <div className="relative">
                           <FaPhone className="absolute left-4 top-1/2 transform -translate-y-1/2 text-slate-400 w-5 h-5 antialiased" />
@@ -412,7 +438,7 @@ export default function CustomerReservationsPage() {
                             name="phone"
                             value={formData.phone}
                             onChange={handleInputChange}
-                            required
+                            required={requirePhone}
                             className="w-full pl-12 pr-4 py-4 border-2 border-gray-200 rounded-lg focus:ring-2 focus:ring-[#8B7355] focus:border-[#8B7355] transition-all duration-300 bg-white"
                             placeholder="Το τηλέφωνό σας"
                           />
@@ -433,6 +459,7 @@ export default function CustomerReservationsPage() {
                           name="email"
                           value={formData.email}
                           onChange={handleInputChange}
+                          required={requireEmail}
                           className="w-full pl-12 pr-4 py-4 border-2 border-slate-200 rounded-2xl focus:ring-2 focus:ring-[#C9AC7A] focus:border-[#C9AC7A] transition-all duration-300 bg-white"
                           placeholder="email@example.com"
                         />
@@ -459,6 +486,7 @@ export default function CustomerReservationsPage() {
                             value={formData.date}
                             onChange={handleInputChange}
                             min={today}
+                            max={maxDate}
                             required
                             className="w-full pl-12 pr-4 py-4 border-2 border-gray-200 rounded-lg focus:ring-2 focus:ring-[#8B7355] focus:border-[#8B7355] transition-all duration-300 bg-white"
                           />
@@ -559,6 +587,7 @@ export default function CustomerReservationsPage() {
                     </button>
                   </div>
                 </form>
+                )}
               </div>
             </div>
           </div>

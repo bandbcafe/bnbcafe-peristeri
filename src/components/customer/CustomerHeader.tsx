@@ -24,6 +24,7 @@ import {
   FaExternalLinkAlt,
 } from "react-icons/fa";
 import CartSidebar from "./CartSidebar";
+import { todayWithSpecial } from "@/lib/storeHours";
 
 export default function CustomerHeader() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -126,23 +127,17 @@ export default function CustomerHeader() {
       return "08:00 - 24:00";
     }
 
-    const weeklyHours = websiteSettings.deliverySettings.weeklyHours;
-    const today = new Date().getDay(); // 0 = Sunday, 1 = Monday, etc.
-    const dayNames = [
-      "sunday",
-      "monday",
-      "tuesday",
-      "wednesday",
-      "thursday",
-      "friday",
-      "saturday",
-    ];
-    const todayKey = dayNames[today];
+    // Σημερινή μέρα σε ώρα Ελλάδας, με αργίες/ειδικές ημέρες (lib/storeHours)
+    const { hours: today, special } = todayWithSpecial(
+      websiteSettings.deliverySettings.weeklyHours,
+      (websiteSettings.deliverySettings as any)?.specialDays,
+    );
 
-    const todayHours = weeklyHours[todayKey];
-
-    if (todayHours && todayHours.isOpen) {
-      return `${todayHours.start} - ${todayHours.end}`;
+    if (special?.closed) {
+      return special.label ? `Κλειστά · ${special.label}` : "Κλειστά";
+    }
+    if (today && today.isOpen) {
+      return `${today.start} - ${today.end}`;
     } else {
       return "Κλειστά";
     }
@@ -304,7 +299,8 @@ export default function CustomerHeader() {
             {[
               { href: "/", label: "Αρχική" },
               { href: "/menu", label: "Μενού" },
-              { href: "/reservations", label: "Κρατήσεις" },
+              // Κρατήσεις μόνο αν είναι ενεργές στο Ordio
+              ...(websiteSettings?.reservationSettings?.enabled === false ? [] : [{ href: "/reservations", label: "Κρατήσεις" }]),
               { href: "/contact", label: "Επικοινωνία" },
             ].map((item) => (
               <Link
@@ -454,6 +450,7 @@ export default function CustomerHeader() {
               >
                 Μενού
               </Link>
+              {websiteSettings?.reservationSettings?.enabled !== false && (
               <Link
                 href="/reservations"
                 className="text-gray-700 hover:text-[#8B7355] font-semibold py-2 px-2 rounded transition-colors"
@@ -461,6 +458,7 @@ export default function CustomerHeader() {
               >
                 Κρατήσεις
               </Link>
+              )}
               <Link
                 href="/contact"
                 className="text-gray-700 hover:text-[#8B7355] font-semibold py-2 px-2 rounded transition-colors"

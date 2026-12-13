@@ -83,7 +83,9 @@ export async function GET() {
       recipes: recipes,
       priceListName: priceListName,
       selectedPriceListId: selectedPriceListId,
-      websiteSettings: settings
+      /* ΜΟΝΟ ό,τι αφορά το μενού — ποτέ ολόκληρο το έγγραφο ρυθμίσεων (μυστικά Viva παλιών
+         καταστημάτων, εικόνες base64). Κανένα component δεν διαβάζει άλλο πεδίο από εδώ (13/12/2026). */
+      websiteSettings: { customerSettings: { selectedPriceListId } }
     });
 
   } catch (error) {

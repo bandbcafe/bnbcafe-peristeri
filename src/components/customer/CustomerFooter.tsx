@@ -54,7 +54,8 @@ export default function CustomerFooter() {
     orderedDays.forEach((day) => {
       const hours = weeklyHours[day];
       const dayName = dayNames[day as keyof typeof dayNames];
-      if (hours.isOpen) {
+      // μέρα που λείπει = κλειστή (πριν: σφάλμα που έριχνε όλο το footer)
+      if (hours?.isOpen) {
         const dayHours = `${hours.start}-${hours.end}`;
         if (!firstOpenHours) {
           firstOpenHours = dayHours;
@@ -213,6 +214,7 @@ export default function CustomerFooter() {
                   Online Παραγγελία
                 </Link>
               </li>
+              {websiteSettings?.reservationSettings?.enabled !== false && (
               <li>
                 <Link
                   href="/reservations"
@@ -221,6 +223,7 @@ export default function CustomerFooter() {
                   Κρατήσεις
                 </Link>
               </li>
+              )}
               <li>
                 <Link
                   href="/contact"

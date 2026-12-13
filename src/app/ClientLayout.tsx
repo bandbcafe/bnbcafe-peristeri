@@ -21,7 +21,10 @@ function LayoutContent({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const isMaintenancePage = pathname === "/maintenance";
   const { websiteSettings, isLoaded } = useWebsiteSettings();
-  const gaId = websiteSettings?.googleAnalyticsId || null;
+  /* Μόνο έγκυρο αναγνωριστικό Google (G-/UA-/GT-/AW-): μπαίνει μέσα σε inline script, οπότε
+     οποιαδήποτε άλλη τιμή (π.χ. με ' ή ;) θα ήταν έγχυση κώδικα στο site (13/12/2026). */
+  const rawGa = String(websiteSettings?.googleAnalyticsId || "").trim();
+  const gaId = /^(G|UA|GT|AW)-[A-Z0-9-]{4,20}$/i.test(rawGa) ? rawGa : null;
 
   // Maintenance page doesn't get customer layout
   if (isMaintenancePage) {

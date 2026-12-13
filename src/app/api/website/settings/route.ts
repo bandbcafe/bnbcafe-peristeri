@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/firebase';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
-import { stripVivaSecrets, VIVA_SECRET_FIELDS } from '@/lib/vivaSecretsStrip';
+import { doc, getDoc } from 'firebase/firestore';
+import { stripVivaSecrets } from '@/lib/vivaSecretsStrip';
 
 export async function GET() {
   try {
@@ -254,34 +254,10 @@ export async function GET() {
   }
 }
 
-export async function POST(request: NextRequest) {
-  try {
-    const settings = await request.json();
-    
-    const docRef = doc(db, 'website_settings', 'main');
-    /* Τα κλειδιά Viva ΔΕΝ αλλάζουν από εδώ (δημόσιο route χωρίς ταυτοποίηση): ό,τι μυστικό
-       υπάρχει ήδη στο έγγραφο ΚΡΑΤΙΕΤΑΙ ως έχει, ό,τι στείλει το σώμα αγνοείται. */
-    const current = (await getDoc(docRef)).data() || {};
-    const currentVw = current?.paymentSettings?.vivaWallet || {};
-    const bodyVw = { ...(settings?.paymentSettings?.vivaWallet || {}) };
-    for (const k of VIVA_SECRET_FIELDS) {
-      if (currentVw[k] !== undefined) bodyVw[k] = currentVw[k];
-      else delete bodyVw[k];
-    }
-    const safeSettings = settings?.paymentSettings
-      ? { ...settings, paymentSettings: { ...settings.paymentSettings, vivaWallet: bodyVw } }
-      : settings;
-    await setDoc(docRef, {
-      ...safeSettings,
-      updatedAt: new Date()
-    });
-    
-    return NextResponse.json({ success: true });
-  } catch (error) {
-    console.error('Error saving website settings:', error);
-    return NextResponse.json(
-      { error: 'Σφάλμα κατά την αποθήκευση ρυθμίσεων' },
-      { status: 500 }
-    );
-  }
+/**
+ * Αποθήκευση ρυθμίσεων από εδώ ΚΑΤΑΡΓΗΘΗΚΕ (13/12/2026): ήταν δημόσιο, χωρίς ταυτοποίηση, και δεν το
+ * καλεί κανείς. Οι ρυθμίσεις του site αλλάζουν ΜΟΝΟ από το Ordio (σελίδα Website).
+ */
+export async function POST() {
+  return NextResponse.json({ error: 'method_not_allowed' }, { status: 405 });
 }

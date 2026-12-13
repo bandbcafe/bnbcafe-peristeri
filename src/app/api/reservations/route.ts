@@ -1,13 +1,73 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/firebase';
 import { collection, addDoc, doc, getDoc, getDocs, updateDoc, query, orderBy, where } from 'firebase/firestore';
+import { normalizeSpecialDays, specialDayFor } from '@/lib/storeHours';
+
+/** Κανόνες κρατήσεων από το Ordio (website_settings/main.reservationSettings) — προεπιλογές = πριν */
+async function loadReservationRules() {
+  const snap = await getDoc(doc(db, 'website_settings', 'main'));
+  const r = (snap.exists() ? snap.data()?.reservationSettings : null) || {};
+  const num = (v: unknown, d: number) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d);
+  return {
+    enabled: r.enabled !== false,
+    maxGuests: num(r.maxGuests, 12),
+    advanceBookingDays: num(r.advanceBookingDays, 365),
+    requirePhone: r.requirePhone !== false,
+    requireEmail: r.requireEmail === true,
+    // Αργίες / διακοπές (deliverySettings.specialDays) — κλειστές μέρες δεν δέχονται κρατήσεις
+    specialDays: normalizeSpecialDays(snap.exists() ? snap.data()?.deliverySettings?.specialDays : null),
+  };
+}
 
 export async function POST(request: NextRequest) {
   try {
-    const reservationData = await request.json();
+    const body = await request.json();
+    /* Κρατήσεις του /admin (χειροκίνητες, source "manual") περνούν ΟΠΩΣ ΠΡΙΝ (πεδία τραπεζιού κ.λπ.).
+       Του κοινού: ΜΟΝΟ τα πεδία της φόρμας + οι κανόνες του Ordio (13/12/2026). Ποτέ σημάδια
+       συγχρονισμού από client (syncedToOrdio θα έκρυβε την κράτηση από το Ordio). */
+    const isManual = body?.source === 'manual';
+    const { syncedToOrdio: _s, syncedAt: _sa, ipAddress: _ip, userAgent: _ua, ...adminData } = body || {};
+    const reservationData: any = isManual
+      ? { ...adminData, guests: Number(adminData.guests) || adminData.guests }
+      : {
+          name: String(body?.name || '').trim(),
+          email: String(body?.email || '').trim(),
+          phone: String(body?.phone || '').trim(),
+          date: String(body?.date || ''),
+          time: String(body?.time || ''),
+          guests: Number(body?.guests) || 0,
+          specialRequests: String(body?.specialRequests || '').slice(0, 1000),
+          source: 'website',
+        };
+
+    if (!isManual) {
+      const rules = await loadReservationRules();
+      if (!rules.enabled) {
+        return NextResponse.json({ error: 'Οι online κρατήσεις δεν είναι διαθέσιμες αυτή τη στιγμή' }, { status: 403 });
+      }
+      if (!(reservationData.guests >= 1 && reservationData.guests <= rules.maxGuests)) {
+        return NextResponse.json({ error: `Ο αριθμός ατόμων πρέπει να είναι από 1 έως ${rules.maxGuests}` }, { status: 400 });
+      }
+      if (rules.requirePhone && !reservationData.phone) {
+        return NextResponse.json({ error: 'Το τηλέφωνο είναι υποχρεωτικό' }, { status: 400 });
+      }
+      if (rules.requireEmail && !reservationData.email) {
+        return NextResponse.json({ error: 'Το email είναι υποχρεωτικό' }, { status: 400 });
+      }
+      const sp = specialDayFor(rules.specialDays, String(reservationData.date));
+      if (sp?.closed) {
+        return NextResponse.json({ error: `Το κατάστημα είναι κλειστό εκείνη την ημέρα${sp.label ? ` (${sp.label})` : ''}. Διαλέξτε άλλη ημερομηνία.` }, { status: 400 });
+      }
+      const max = new Date();
+      max.setHours(0, 0, 0, 0);
+      max.setDate(max.getDate() + rules.advanceBookingDays);
+      if (new Date(reservationData.date) > max) {
+        return NextResponse.json({ error: `Κρατήσεις έως ${rules.advanceBookingDays} ημέρες μπροστά` }, { status: 400 });
+      }
+    }
 
     // Validate required fields
-    if (!reservationData.name || !reservationData.phone || !reservationData.date || !reservationData.time || !reservationData.guests) {
+    if (!reservationData.name || !reservationData.date || !reservationData.time || !reservationData.guests || (isManual && !reservationData.phone)) {
       return NextResponse.json(
         { error: 'Παρακαλώ συμπληρώστε όλα τα απαιτούμενα πεδία' },
         { status: 400 }
@@ -16,7 +76,7 @@ export async function POST(request: NextRequest) {
 
     // Validate phone format (basic validation)
     const phoneRegex = /^[0-9\s\-\+\(\)]+$/;
-    if (!phoneRegex.test(reservationData.phone)) {
+    if (reservationData.phone && !phoneRegex.test(reservationData.phone)) {
       return NextResponse.json(
         { error: 'Παρακαλώ εισάγετε έγκυρο αριθμό τηλεφώνου' },
         { status: 400 }
@@ -52,7 +112,7 @@ export async function POST(request: NextRequest) {
       status: 'pending', // pending, confirmed, cancelled, completed
       createdAt: new Date(),
       updatedAt: new Date(),
-      source: reservationData.source || 'website', // Preserve source from request
+      source: isManual ? 'manual' : 'website',
       ipAddress: request.headers.get('x-forwarded-for') || 
                  request.headers.get('x-real-ip') || 
                  'unknown',

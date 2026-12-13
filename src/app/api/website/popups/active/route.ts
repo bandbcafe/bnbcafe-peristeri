@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/firebase';
 import { collection, query, where, getDocs, orderBy } from 'firebase/firestore';
+import { athensDateKey } from '@/lib/storeHours';
 
 export async function GET() {
   try {
-    const now = new Date();
-    const today = now.toISOString().split('T')[0];
+    // Ημερομηνία ΕΛΛΑΔΑΣ (πριν: UTC → τα popups άλλαζαν στις 02:00/03:00)
+    const today = athensDateKey();
     
     const popupsRef = collection(db, 'website_popups');
     // Simplified query to avoid composite index - filter in memory instead

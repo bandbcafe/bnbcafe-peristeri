@@ -45,6 +45,11 @@ export default function StructuredData() {
   const seo = websiteSettings.seoSettings;
 
   // Local Business Schema
+  /* Λογότυπο για Google: απόλυτο URL (Storage) ως έχει, σχετικό → με το baseUrl, base64 → τίποτα
+     (πριν: baseUrl + απόλυτο URL = σπασμένη διεύθυνση) */
+  const rawLogo = String(businessData.logo || "");
+  const absLogo = /^https?:\/\//.test(rawLogo) ? rawLogo : rawLogo.startsWith("/") ? `${baseUrl}${rawLogo}` : undefined;
+
   const localBusinessSchema = {
     "@context": "https://schema.org",
     "@type": seo?.businessType || "Restaurant",
@@ -54,10 +59,8 @@ export default function StructuredData() {
     url: baseUrl,
     telephone: businessData.phone,
     email: businessData.email,
-    image:
-      seo?.ogImageUrl ||
-      (businessData.logo ? `${baseUrl}${businessData.logo}` : undefined),
-    logo: businessData.logo ? `${baseUrl}${businessData.logo}` : undefined,
+    image: seo?.ogImageUrl || absLogo,
+    logo: absLogo,
     address: {
       "@type": "PostalAddress",
       streetAddress: businessData.address.street,
@@ -184,7 +187,7 @@ export default function StructuredData() {
     "@id": `${baseUrl}/#organization`,
     name: businessData.name,
     url: baseUrl,
-    logo: businessData.logo ? `${baseUrl}${businessData.logo}` : undefined,
+    logo: absLogo,
     contactPoint: {
       "@type": "ContactPoint",
       telephone: businessData.phone,
