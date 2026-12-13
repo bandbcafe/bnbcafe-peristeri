@@ -60,7 +60,12 @@ export async function POST(request: NextRequest) {
 
       // Payment Information
       paymentMethod: paymentMethod || "cashOnDelivery",
-      paymentStatus: body.paymentStatus || ((paymentMethod === "cashOnDelivery" || paymentMethod === "cash_on_delivery" || paymentMethod === "cash") ? "pending" : "paid"),
+      /* ΠΟΤΕ «paid» από εδώ (13/12/2026): πληρωμένη γίνεται μια παραγγελία ΜΟΝΟ όταν το
+         επιβεβαιώσει η Viva στον server (lib/vivaConfirm). Μετρητά → pending, κάρτα → awaiting_acceptance. */
+      paymentStatus:
+        paymentMethod === "cashOnDelivery" || paymentMethod === "cash_on_delivery" || paymentMethod === "cash"
+          ? "pending"
+          : "awaiting_acceptance",
 
       // Pricing
       subtotal: Number(subtotal) || 0,

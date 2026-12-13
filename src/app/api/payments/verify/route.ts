@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { VivaWalletService } from '@/services/vivaWallet';
-import { adminDb } from '@/lib/firebase-admin';
+import { getVivaConfig } from '@/lib/vivaCredentials';
+import { confirmVivaPayment, isValidVivaTransactionId } from '@/lib/vivaConfirm';
 
+/**
+ * Επιστροφή από τη Viva (?t=transactionId&s=orderCode).
+ * Ο SERVER ρωτά τη Viva και — μόνο αν η πληρωμή ολοκληρώθηκε και ταιριάζει με την παραγγελία —
+ * τη σημειώνει πληρωμένη (lib/vivaConfirm). Ο browser δεν γράφει πια τίποτα.
+ */
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
@@ -13,86 +18,58 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
-
-    // Λήψη ρυθμίσεων website από Firestore
-    const settingsDoc = await adminDb.collection('website_settings').doc('main').get();
-    if (!settingsDoc.exists) {
+    if (!isValidVivaTransactionId(transactionId)) {
       return NextResponse.json(
-        { error: 'Δεν βρέθηκαν ρυθμίσεις πληρωμών' },
-        { status: 500 }
+        { error: 'Μη έγκυρο transaction ID' },
+        { status: 400 }
       );
     }
 
-    const settings = settingsDoc.data() || {};
-    const vivaConfig = settings.paymentSettings?.vivaWallet;
+    // Κλειδιά Viva ΜΟΝΟ από τον server (ιδιωτική θέση, αλλιώς η παλιά — βλ. lib/vivaCredentials)
+    const vivaConfig = await getVivaConfig();
 
-    if (!vivaConfig?.enabled) {
+    if (!vivaConfig.enabled) {
       return NextResponse.json(
         { error: 'Οι πληρωμές με κάρτα δεν είναι διαθέσιμες' },
         { status: 400 }
       );
     }
 
-    // Δημιουργία Viva Wallet service
-    const vivaService = new VivaWalletService({
-      clientId: vivaConfig.clientId,
-      clientSecret: vivaConfig.clientSecret,
-      merchantId: vivaConfig.merchantId,
-      apiKey: vivaConfig.apiKey,
-      sourceCode: vivaConfig.sourceCode,
-      testMode: vivaConfig.testMode,
+    const result = await confirmVivaPayment({
+      transactionId,
+      expectedOrderCode: orderCode,
+      via: 'return',
     });
 
-    // Επαλήθευση transaction
-    const transaction = await vivaService.verifyTransaction(transactionId);
+    const transaction = result.transaction;
+    const isSuccessful = result.state === 'paid';
+    // Πληρωμή που έγινε αλλά θέλει έλεγχο από το κατάστημα → «σε εκκρεμότητα», ποτέ «απέτυχε»
+    const isPending =
+      transaction?.statusId === 'A' || result.state === 'review';
 
-    // Έλεγχος κατάστασης πληρωμής
-    const isSuccessful = transaction.statusId === 'F'; // F = Finished (Successful)
-    const isPending = transaction.statusId === 'A'; // A = Active (Pending)
-
-    // Αποθήκευση στο Firestore αν η πληρωμή είναι επιτυχής
-    if (isSuccessful) {
-      try {
-        await adminDb.collection('payments').add({
-          transactionId: transactionId,
-          orderCode: orderCode || transaction.orderCode,
-          amount: transaction.amount, // Μετατροπή από cents
-          currency: 'EUR',
-          status: 'completed',
-          customerEmail: transaction.email,
-          customerName: transaction.fullName,
-          paymentMethod: 'viva_wallet',
-          cardNumber: transaction.cardNumber,
-          cardCountryCode: transaction.cardCountryCode,
-          createdAt: new Date(),
-          vivaTransactionData: transaction,
-        });
-      } catch (firestoreError) {
-        console.error('Error saving payment to Firestore:', firestoreError);
-        // Δεν σταματάμε την επιστροφή - η πληρωμή έγινε επιτυχώς
-      }
+    if (result.state === 'review') {
+      console.warn(`[Verify] Πληρωμή προς έλεγχο: ${result.reason}`);
     }
 
     return NextResponse.json({
       success: true,
+      orderId: result.state === 'paid' ? result.orderId : undefined,
       transaction: {
         id: transactionId,
-        orderCode: transaction.orderCode,
-        status: transaction.statusId,
-        amount: transaction.amount,
+        orderCode: transaction?.orderCode,
+        status: transaction?.statusId,
+        amount: transaction?.amount,
         currency: 'EUR',
-        customerEmail: transaction.email,
-        customerName: transaction.fullName,
-        paymentDate: transaction.insDate,
+        paymentDate: transaction?.insDate,
         isSuccessful,
         isPending,
-        cardNumber: transaction.cardNumber,
-        paymentMethod: transaction.cardNumber ? 'card' : 'other',
+        cardNumber: transaction?.cardNumber,
+        paymentMethod: transaction?.cardNumber ? 'card' : 'other',
       },
     });
 
   } catch (error) {
-    console.error('Error verifying Viva Wallet transaction:', error);
+    console.error('Error verifying Viva Wallet transaction:', (error as Error)?.message);
     return NextResponse.json(
       { 
         error: 'Σφάλμα κατά την επαλήθευση της πληρωμής',

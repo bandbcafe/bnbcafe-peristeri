@@ -8,8 +8,6 @@ import {
   FaExclamationTriangle,
   FaTimes,
 } from "react-icons/fa";
-import { db } from "@/lib/firebase";
-import { doc, updateDoc, serverTimestamp } from "firebase/firestore";
 
 function PaymentReturnPageContent() {
   const router = useRouter();
@@ -53,58 +51,11 @@ function PaymentReturnPageContent() {
       setTransactionData(verifyData.transaction);
 
       if (verifyData.transaction.isSuccessful) {
-        // Φόρτωση pending order από localStorage
-        let pendingOrderData = null;
-        try {
-          const stored = localStorage.getItem("pendingOrder");
-          if (stored) pendingOrderData = JSON.parse(stored);
-        } catch (e) {}
-
-        const existingOrderId = pendingOrderData?.existingOrderId;
-
-        // Βήμα 2a: Direct Firestore update (client-side - πιο αξιόπιστο)
-        if (existingOrderId) {
-          try {
-            const orderRef = doc(db, "orders", existingOrderId);
-            await updateDoc(orderRef, {
-              paymentStatus: "paid",
-              vivaTransactionId: transactionId,
-              vivaOrderCode: orderCode,
-              updatedAt: serverTimestamp(),
-            });
-            console.log(`[Payment Return] Order ${existingOrderId} updated: paymentStatus=paid`);
-            localStorage.setItem("activeOrderId", existingOrderId);
-            localStorage.setItem("newOrderCreated", "true");
-          } catch (directUpdateError) {
-            console.error("[Payment Return] Direct update failed:", directUpdateError);
-          }
-        }
-
-        // Βήμα 2b: Server-side API call (backup + creates new order if no existingOrderId)
-        try {
-          const orderResponse = await fetch("/api/orders/create-from-payment", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              transactionId,
-              orderCode,
-              pendingOrderData: {
-                ...pendingOrderData,
-                existingOrderId: existingOrderId || null,
-              },
-            }),
-          });
-
-          if (orderResponse.ok) {
-            const orderData = await orderResponse.json();
-            localStorage.setItem("activeOrderId", orderData.orderId);
-            localStorage.setItem("newOrderCreated", "true");
-          } else {
-            const errorData = await orderResponse.json().catch(() => ({}));
-            console.error("[Payment Return] API call failed:", orderResponse.status, errorData);
-          }
-        } catch (orderError) {
-          console.error("[Payment Return] Error calling API:", orderError);
+        /* Η παραγγελία σημειώθηκε «πληρωμένη» ΑΠΟ ΤΟΝ SERVER, αφού ρώτησε τη Viva
+           (api/payments/verify → lib/vivaConfirm). Ο browser ΔΕΝ γράφει τίποτα στη βάση (13/12/2026). */
+        if (verifyData.orderId) {
+          localStorage.setItem("activeOrderId", verifyData.orderId);
+          localStorage.setItem("newOrderCreated", "true");
         }
 
         // Καθαρισμός

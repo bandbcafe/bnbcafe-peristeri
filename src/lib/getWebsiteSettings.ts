@@ -1,4 +1,5 @@
 import { adminDb } from './firebase-admin';
+import { stripVivaSecrets } from './vivaSecretsStrip';
 
 let cachedSettings: any = null;
 let cacheTime = 0;
@@ -61,6 +62,8 @@ export async function getWebsiteSettings() {
       data = { ...data, ...websiteData };
     }
 
+    // Χωρίς μυστικά Viva: οι ρυθμίσεις αυτές καταλήγουν σε σελίδες/metadata
+    data = stripVivaSecrets(data);
     cachedSettings = data;
     cacheTime = Date.now();
     return data;

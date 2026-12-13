@@ -2907,12 +2907,19 @@ export default function WebsitePage() {
 
                 {settings.paymentSettings?.vivaWallet?.enabled && (
                   <div className="bg-gray-50 p-4 rounded-lg space-y-4">
+                    {/* Κλειδιά Viva: ΜΟΝΟ από το Ordio, σε ιδιωτική θέση του server (13/12/2026) —
+                        εδώ δεν αλλάζουν, για να μη γραφτούν ποτέ ξανά σε δημόσιο έγγραφο */}
+                    <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                      Τα κλειδιά Viva διαχειρίζονται από το Ordio (Website → Πληρωμές) και φυλάσσονται μόνο στον server.
+                    </p>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div>
                         <label className="block text-sm font-medium text-gray-700 mb-2">
                           Merchant ID
                         </label>
                         <input
+                          disabled
+                          readOnly
                           type="text"
                           value={
                             settings.paymentSettings?.vivaWallet?.merchantId ||
@@ -2940,6 +2947,8 @@ export default function WebsitePage() {
                           Source Code
                         </label>
                         <input
+                          disabled
+                          readOnly
                           type="text"
                           value={
                             settings.paymentSettings?.vivaWallet?.sourceCode ||
@@ -2967,6 +2976,8 @@ export default function WebsitePage() {
                           Client ID
                         </label>
                         <input
+                          disabled
+                          readOnly
                           type="text"
                           value={
                             settings.paymentSettings?.vivaWallet?.clientId || ""
@@ -2993,6 +3004,8 @@ export default function WebsitePage() {
                           Client Secret
                         </label>
                         <input
+                          disabled
+                          readOnly
                           type="password"
                           value={
                             settings.paymentSettings?.vivaWallet
@@ -3020,6 +3033,8 @@ export default function WebsitePage() {
                           API Key
                         </label>
                         <input
+                          disabled
+                          readOnly
                           type="password"
                           value={
                             settings.paymentSettings?.vivaWallet?.apiKey || ""

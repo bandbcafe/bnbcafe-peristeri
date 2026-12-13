@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/firebase';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { stripVivaSecrets, VIVA_SECRET_FIELDS } from '@/lib/vivaSecretsStrip';
 
 export async function GET() {
   try {
@@ -172,7 +173,8 @@ export async function GET() {
         };
       }
       
-      return NextResponse.json(data);
+      // ΠΟΤΕ μυστικά Viva στον browser (μόνο enabled/testMode)
+      return NextResponse.json(stripVivaSecrets(data));
     } else {
       // Return default settings if none exist
       const defaultSettings = {
@@ -257,8 +259,20 @@ export async function POST(request: NextRequest) {
     const settings = await request.json();
     
     const docRef = doc(db, 'website_settings', 'main');
+    /* Τα κλειδιά Viva ΔΕΝ αλλάζουν από εδώ (δημόσιο route χωρίς ταυτοποίηση): ό,τι μυστικό
+       υπάρχει ήδη στο έγγραφο ΚΡΑΤΙΕΤΑΙ ως έχει, ό,τι στείλει το σώμα αγνοείται. */
+    const current = (await getDoc(docRef)).data() || {};
+    const currentVw = current?.paymentSettings?.vivaWallet || {};
+    const bodyVw = { ...(settings?.paymentSettings?.vivaWallet || {}) };
+    for (const k of VIVA_SECRET_FIELDS) {
+      if (currentVw[k] !== undefined) bodyVw[k] = currentVw[k];
+      else delete bodyVw[k];
+    }
+    const safeSettings = settings?.paymentSettings
+      ? { ...settings, paymentSettings: { ...settings.paymentSettings, vivaWallet: bodyVw } }
+      : settings;
     await setDoc(docRef, {
-      ...settings,
+      ...safeSettings,
       updatedAt: new Date()
     });
     
